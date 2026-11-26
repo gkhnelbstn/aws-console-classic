@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+// Builds aws-console-classic.user.js from the template and the Cloudscape visual refresh tokens.
+//   npm ci
+//   node build-classic-userscript.mjs > aws-console-classic.user.js
+// TOKENS_DIR overrides the package directory, TOKENS_FILE points at a token JSON directly.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const TEMPLATE = path.join(HERE, "aws-console-classic.template.js");
+const PKG_DIR = process.env.TOKENS_DIR ||
+  path.join(process.cwd(), "node_modules", "@cloudscape-design", "design-tokens");
+
+// space/size stay out on purpose: the new component layout is tuned to them.
+const INCLUDE = /^(color|shadow|border)-/;
+
+// The console used orange primary buttons rather than the Cloudscape default blue.
+const CONSOLE_OVERRIDES = {
+  "color-background-button-primary-default": "#ff9900",
+  "color-background-button-primary-hover": "#fa6f00",
+  "color-background-button-primary-active": "#ff9900",
+  "color-border-button-primary-default": "#ff9900",
+  "color-border-button-primary-hover": "#fa6f00",
+  "color-border-button-primary-active": "#ff9900",
+  "color-text-button-primary-default": "#000716",
+  "color-text-button-primary-hover": "#000716",
+  "color-text-button-primary-active": "#000716",
+};
+
+const MODES = ["light", "dark"];
+
+function die(msg) {
+  console.error(msg);
+  process.exit(1);
+}
+
+function findTokenFile() {
+  if (process.env.TOKENS_FILE) return process.env.TOKENS_FILE;
+  if (!fs.existsSync(PKG_DIR)) die(`Package not found: ${PKG_DIR}\nRun: npm ci`);
+  const files = fs.readdirSync(PKG_DIR).filter((f) => f.endsWith(".json") && f !== "package.json");
+  const pick = files.find((f) => f === "index-visual-refresh.json") ||
+    files.find((f) => f.includes("visual-refresh"));
+  if (!pick) die(`No visual-refresh JSON found. Available: ${files.join(", ") || "(none)"}`);
+  return path.join(PKG_DIR, pick);
+}
+
+// colorGrey600 -> color-grey-600
+const kebab = (k) => (k.includes("-")
+  ? k.toLowerCase()
+  : k.replace(/([a-z])([A-Z0-9])/g, "$1-$2").replace(/([0-9])([A-Za-z])/g, "$1-$2").toLowerCase());
+
+function unwrap(v) {
+  while (v && typeof v === "object" && ("$value" in v || "value" in v)) v = v.$value ?? v.value;
+  return v;
+}
+
+function normalize(tokens) {
+  const out = {};
+  for (const [k, raw] of Object.entries(tokens || {})) {
+    const v = unwrap(raw);
+    let light;
+    let dark;
+    if (v && typeof v === "object") {
+      light = v.light ?? v.dark;
+      dark = v.dark ?? v.light;
+    } else if (v !== undefined && v !== null) {
+      light = dark = v;
+    }
+    if (light === undefined || typeof light === "object") continue;
+    out[kebab(k)] = { light: String(light), dark: String(dark) };
+  }
+  return out;
+}
+
+function makeResolver(rootTokens) {
+  const REF = /^\{(.+)\}$/;
+  return function resolve(value, mode, local = {}, depth = 0) {
+    const m = REF.exec(value ?? "");
+    if (!m || depth > 10) return value;
+    const name = kebab(m[1].split(".").pop());
+    const t = local[name] || rootTokens[name];
+    return t ? resolve(t[mode], mode, local, depth + 1) : undefined;
+  };
+}
+
+function modeMaps(tokens, resolve) {
+  const res = { light: {}, dark: {} };
+  for (const [name, t] of Object.entries(tokens)) {
+    if (!INCLUDE.test(name)) continue;
+    for (const mode of MODES) {
+      const v = resolve(t[mode], mode, tokens);
+      if (v !== undefined) res[mode][name] = v;
+    }
+  }
+  return res;
+}
+
+const file = findTokenFile();
+const json = JSON.parse(fs.readFileSync(file, "utf8"));
+const rootTokens = normalize(json.tokens ?? json);
+const resolve = makeResolver(rootTokens);
+
+const root = modeMaps(rootTokens, resolve);
+
+// Contexts ship the full token set; keep only what differs from root, compared before the
+// overrides are applied, or the header would turn primary buttons blue again.
+const contexts = {};
+for (const [name, ctx] of Object.entries(json.contexts ?? {})) {
+  const maps = modeMaps(normalize(ctx?.tokens ?? ctx), resolve);
+  for (const mode of MODES) {
+    for (const [k, v] of Object.entries(maps[mode])) if (root[mode][k] === v) delete maps[mode][k];
+  }
+  contexts[name] = maps;
+}
+
+for (const mode of MODES) Object.assign(root[mode], CONSOLE_OVERRIDES);
+
+const count = Object.keys(root.dark).length;
+if (count < 50) die(`Only ${count} tokens read from ${file}; unexpected JSON shape.`);
+
+const template = fs.readFileSync(TEMPLATE, "utf8");
+if (!template.includes("/*__TOKENS__*/null")) die("Template is missing the /*__TOKENS__*/null marker.");
+
+console.error(`source: ${path.basename(file)}`);
+console.error(`tokens: ${count}, contexts: ${Object.keys(contexts).join(", ") || "(none)"}`);
+process.stdout.write(template.replace("/*__TOKENS__*/null", JSON.stringify({ root, contexts })));
