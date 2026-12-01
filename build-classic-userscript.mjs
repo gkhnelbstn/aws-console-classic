@@ -121,6 +121,22 @@ for (const [name, ctx] of Object.entries(json.contexts ?? {})) {
 
 for (const mode of MODES) Object.assign(root[mode], CONSOLE_OVERRIDES);
 
+// The values end up as CSS on the AWS Console, and the weekly sync publishes without review.
+// Only plain color/shadow/border/gradient syntax may pass; anything else fails the build.
+const SAFE_VALUE = /^[A-Za-z0-9#%.,()\s-]+$/;
+const UNSAFE_FN = /\b(url|image|image-set|cross-fade|element|expression|env|attr)\s*\(/i;
+function validate(label, maps) {
+  for (const mode of MODES) {
+    for (const [k, v] of Object.entries(maps[mode] || {})) {
+      if (typeof v !== "string" || v.length > 300 || !SAFE_VALUE.test(v) || UNSAFE_FN.test(v)) {
+        die(`Rejected token value ${label}/${mode}/${k}: ${JSON.stringify(v)}`);
+      }
+    }
+  }
+}
+validate("root", root);
+for (const [name, maps] of Object.entries(contexts)) validate(name, maps);
+
 const count = Object.keys(root.dark).length;
 if (count < 50) die(`Only ${count} tokens read from ${file}; unexpected JSON shape.`);
 
