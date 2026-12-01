@@ -53,7 +53,9 @@
   const contexts = new Map();
   for (const c of EXTRA_CONTEXTS) contexts.set(c, { light: {}, dark: {} });
   for (const [name, v] of Object.entries((TOKENS && TOKENS.contexts) || {})) {
-    contexts.set(CONTEXT_CLASS[name] || name, v);
+    // The class goes into a selector; the build validates it too, this is defence in depth.
+    const cls = CONTEXT_CLASS[name] || name;
+    if (/^[a-z][a-z0-9 .-]{0,127}$/.test(cls)) contexts.set(cls, v);
   }
 
   // Console stylesheets come from *.cdn.console.awsstatic.com, which serves CORS headers, so

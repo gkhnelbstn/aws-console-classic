@@ -125,9 +125,13 @@ for (const mode of MODES) Object.assign(root[mode], CONSOLE_OVERRIDES);
 // Only plain color/shadow/border/gradient syntax may pass; anything else fails the build.
 const SAFE_VALUE = /^[A-Za-z0-9#%.,()\s-]+$/;
 const UNSAFE_FN = /\b(url|image|image-set|cross-fade|element|expression|env|attr)\s*\(/i;
+// Context names become part of a CSS selector, token names part of a property name.
+const SAFE_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 function validate(label, maps) {
+  if (!SAFE_NAME.test(label)) die(`Rejected context name: ${JSON.stringify(label)}`);
   for (const mode of MODES) {
     for (const [k, v] of Object.entries(maps[mode] || {})) {
+      if (!SAFE_NAME.test(k)) die(`Rejected token name ${label}/${mode}: ${JSON.stringify(k)}`);
       if (typeof v !== "string" || v.length > 300 || !SAFE_VALUE.test(v) || UNSAFE_FN.test(v)) {
         die(`Rejected token value ${label}/${mode}/${k}: ${JSON.stringify(v)}`);
       }
