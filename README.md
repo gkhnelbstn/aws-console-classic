@@ -46,6 +46,12 @@ Installed copies update automatically: the script declares `@updateURL`, and Tam
 
 A [scheduled GitHub Action](.github/workflows/sync-tokens.yml) checks the upstream Cloudscape design tokens every week. When they change, it rebuilds the script, bumps the version and publishes a release, with no manual step in between.
 
+## Nyan theme (optional)
+
+A separate, just-for-fun userscript: starfield background, rainbow header and primary buttons, and a pixel cat with a rainbow trail flying along the bottom. The ♪ button in the bottom-right corner toggles an 8-bit music loop. The cat sprite and the music are original, made for this script, with no image or audio files.
+
+Click **[Install the nyan theme](https://raw.githubusercontent.com/mertemr/aws-console-classic/main/aws-console-nyan.user.js)**. It works alone or together with the classic script. Animations turn off when your system has "reduce motion" on.
+
 ## How it works
 
 Cloudscape, the design system behind the AWS Console, exposes its design tokens as CSS custom properties with a per-build hash in the name, such as `--color-text-link-default-8xosh3`. The script:
