@@ -1,0 +1,42 @@
+name: Release
+
+# Manual releases: bump "version" in package.json, run `npm run build`, commit, then
+#   git tag v1.2.3 && git push origin v1.2.3
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish release
+    permissions:
+      contents: write # gh release create
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No dependency cache in publishing workflows (cache poisoning).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci
+      - name: Tag matches package.json and the build is current
+        run: |
+          test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+          npm run check
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip -q "aws-console-classic-${GITHUB_REF_NAME}.zip" aws-console-classic.user.js
+          gh release create "${GITHUB_REF_NAME}" \
+            aws-console-classic.user.js "aws-console-classic-${GITHUB_REF_NAME}.zip" \
+            --title "${GITHUB_REF_NAME}" --generate-notes

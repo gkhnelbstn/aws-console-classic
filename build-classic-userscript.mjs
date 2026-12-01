@@ -1,14 +1,19 @@
 #!/usr/bin/env node
 // Builds aws-console-classic.user.js from the template and the Cloudscape visual refresh tokens.
 //   npm ci
-//   node build-classic-userscript.mjs > aws-console-classic.user.js
-// TOKENS_DIR overrides the package directory, TOKENS_FILE points at a token JSON directly.
+//   npm run build     -> writes aws-console-classic.user.js
+//   npm run check     -> exits 1 if aws-console-classic.user.js is stale
+// Without flags the script prints to stdout. TOKENS_DIR overrides the package directory,
+// TOKENS_FILE points at a token JSON directly.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = path.join(HERE, "aws-console-classic.template.js");
+const OUTPUT = path.join(HERE, "aws-console-classic.user.js");
+const VERSION = JSON.parse(fs.readFileSync(path.join(HERE, "package.json"), "utf8")).version;
+const MODE = process.argv.includes("--check") ? "check" : process.argv.includes("--write") ? "write" : "stdout";
 const PKG_DIR = process.env.TOKENS_DIR ||
   path.join(process.cwd(), "node_modules", "@cloudscape-design", "design-tokens");
 
@@ -121,7 +126,26 @@ if (count < 50) die(`Only ${count} tokens read from ${file}; unexpected JSON sha
 
 const template = fs.readFileSync(TEMPLATE, "utf8");
 if (!template.includes("/*__TOKENS__*/null")) die("Template is missing the /*__TOKENS__*/null marker.");
+if (!/^\/\/ @version\s+\S+$/m.test(template)) die("Template is missing the @version header line.");
+if (!VERSION) die("package.json has no version.");
 
-console.error(`source: ${path.basename(file)}`);
+const tokensPkg = path.join(path.dirname(file), "package.json");
+const tokensVersion = fs.existsSync(tokensPkg) ? JSON.parse(fs.readFileSync(tokensPkg, "utf8")).version : "unknown";
+
+console.error(`source: ${path.basename(file)} (@cloudscape-design/design-tokens ${tokensVersion})`);
 console.error(`tokens: ${count}, contexts: ${Object.keys(contexts).join(", ") || "(none)"}`);
-process.stdout.write(template.replace("/*__TOKENS__*/null", JSON.stringify({ root, contexts })));
+
+const output = template
+  .replace(/^(\/\/ @version\s+)\S+$/m, `$1${VERSION}`)
+  .replace("/*__TOKENS__*/null", JSON.stringify({ root, contexts }));
+
+if (MODE === "stdout") {
+  process.stdout.write(output);
+} else if (MODE === "write") {
+  fs.writeFileSync(OUTPUT, output);
+  console.error(`wrote ${path.basename(OUTPUT)} v${VERSION}`);
+} else {
+  const current = fs.existsSync(OUTPUT) ? fs.readFileSync(OUTPUT, "utf8") : "";
+  if (current !== output) die(`${path.basename(OUTPUT)} is out of date. Run: npm run build`);
+  console.error(`${path.basename(OUTPUT)} is up to date.`);
+}

@@ -2,13 +2,19 @@
 // @name         AWS Console: classic look
 // @namespace    https://github.com/mertemr/aws-console-classic
 // @version      1.3.0
-// @description  Restores the pre-"one theme" Cloudscape visual refresh colors and Amazon Ember font in the AWS Console.
+// @description  Brings back the classic AWS Console look: the pre-"one theme" colors, orange buttons and Amazon Ember font. Light and dark mode.
+// @author       mertemr
+// @license      MIT
+// @homepageURL  https://github.com/mertemr/aws-console-classic
+// @supportURL   https://github.com/mertemr/aws-console-classic/issues
+// @updateURL    https://raw.githubusercontent.com/mertemr/aws-console-classic/main/aws-console-classic.user.js
+// @downloadURL  https://raw.githubusercontent.com/mertemr/aws-console-classic/main/aws-console-classic.user.js
 // @match        https://console.aws.amazon.com/*
 // @match        https://*.console.aws.amazon.com/*
 // @run-at       document-start
 // @grant        GM_addElement
 // @grant        GM_xmlhttpRequest
-// @connect      *
+// @connect      awsstatic.com
 // ==/UserScript==
 
 // Generated from aws-console-classic.template.js by build-classic-userscript.mjs.
@@ -50,12 +56,15 @@
     contexts.set(CONTEXT_CLASS[name] || name, v);
   }
 
+  // Console stylesheets come from *.cdn.console.awsstatic.com, which serves CORS headers, so
+  // plain fetch works. GM_xmlhttpRequest is only a fallback and @connect limits it to that CDN.
   function fetchText(url) {
     return fetch(url, { credentials: "omit" })
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
       .catch(() => new Promise((resolve, reject) => GM_xmlhttpRequest({
         method: "GET",
         url,
+        anonymous: true, // no cookies, same as credentials: "omit" above
         onload: (r) => (r.status < 400 ? resolve(r.responseText) : reject(new Error(String(r.status)))),
         onerror: reject,
       })));
@@ -64,12 +73,14 @@
   // Returns a rescan function for the document.
   function attach(doc) {
     // Diagnostics: document.documentElement.dataset.awsClassic (pick the frame in DevTools).
-    const state = { stage: "start", found: 0, sheets: 0, fetchFail: 0, css: 0 };
+    const state = { stage: "", found: 0, sheets: 0, fetchFail: 0, css: 0 };
     const mark = (stage) => {
+      const changed = stage && stage !== state.stage;
       if (stage) state.stage = stage;
       const txt = `${state.stage} found=${state.found} sheets=${state.sheets} fetchFail=${state.fetchFail} css=${state.css}`;
       try { doc.documentElement.setAttribute("data-aws-classic", txt); } catch (_) {}
-      console.info("[aws-console-classic]", doc === document ? "top" : "iframe", txt);
+      // Console only on stage changes; the attribute always has the latest counters.
+      if (changed) console.info("[aws-console-classic]", doc === document ? "top" : "iframe", txt);
     };
     mark("start");
     if (!TOKENS) { mark("no-tokens: install the generated .user.js, not the template"); return () => {}; }
@@ -104,8 +115,10 @@
       return out.join(";");
     }
 
+    let lastCss = "";
     function build() {
       try {
+        if (found.size === state.found && lastCss && style && style.isConnected) return;
         let css = "";
         for (const [mode, modeSel] of Object.entries(MODES)) {
           const base = { ...TOKENS.root[mode], ...FONTS };
@@ -115,7 +128,10 @@
             css += ROOT + modeSel + " .awsui-context-" + cls + "{" + decls(merged) + "}\n";
           }
         }
-        ensureStyle().textContent = css;
+        // Same text means no style recalculation; only write when something changed.
+        const el = ensureStyle();
+        if (el.textContent !== css) el.textContent = css;
+        lastCss = css;
         state.found = found.size;
         state.css = style.sheet ? style.sheet.cssRules.length : -1;
         mark(style.isConnected ? "applied" : "style-detached");
@@ -180,8 +196,10 @@
           } else if (n.nodeName === "STYLE" && n !== style) {
             scheduleScan();
           } else if (n.nodeName === "IFRAME") {
-            n.addEventListener("load", attachFrames);
-            setTimeout(attachFrames, 0);
+            watchFrame(n);
+          } else if (n.firstElementChild) {
+            // Frames often arrive inside a wrapper element, which is the only added node.
+            for (const f of n.getElementsByTagName("iframe")) watchFrame(f);
           }
         }
       }
@@ -194,6 +212,15 @@
   }
 
   const docs = new Map(); // document -> rescan
+  const watchedFrames = new WeakSet();
+
+  function watchFrame(frame) {
+    if (!watchedFrames.has(frame)) {
+      watchedFrames.add(frame);
+      frame.addEventListener("load", attachFrames);
+    }
+    setTimeout(attachFrames, 0);
+  }
 
   function attachFrames() {
     for (const doc of Array.from(docs.keys())) {

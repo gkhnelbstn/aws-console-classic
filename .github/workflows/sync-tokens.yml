@@ -1,0 +1,77 @@
+name: Sync design tokens
+
+# Pulls the newest @cloudscape-design/design-tokens allowed by package.json, rebuilds the
+# userscript and, when the generated output changes, bumps the patch version and publishes a
+# release. Tampermonkey picks the new version up through @updateURL.
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: sync-tokens
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync and release
+    permissions:
+      contents: write # push the bump commit and tag, gh release create
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No dependency cache in publishing workflows (cache poisoning).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci
+      - name: Update design tokens within the package.json range
+        run: npm update @cloudscape-design/design-tokens
+
+      - name: Rebuild and compare
+        id: diff
+        run: |
+          npm run build
+          if git diff --quiet -- aws-console-classic.user.js; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Generated userscript unchanged; nothing to release."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Bump version, commit, tag, push
+        if: steps.diff.outputs.changed == 'true'
+        id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(npm version patch --no-git-tag-version)
+          npm run build
+          node --check aws-console-classic.user.js
+          TOKENS=$(node -p "require('./node_modules/@cloudscape-design/design-tokens/package.json').version")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json aws-console-classic.user.js
+          git commit -m "chore: sync design tokens ${TOKENS} (${VERSION})"
+          git tag "${VERSION}"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD "${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tokens=${TOKENS}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          TOKENS: ${{ steps.bump.outputs.tokens }}
+        run: |
+          zip -q "aws-console-classic-${VERSION}.zip" aws-console-classic.user.js
+          gh release create "${VERSION}" \
+            aws-console-classic.user.js "aws-console-classic-${VERSION}.zip" \
+            --title "${VERSION}" \
+            --notes "Automated sync with \`@cloudscape-design/design-tokens\` ${TOKENS}. Tampermonkey updates installed copies automatically."

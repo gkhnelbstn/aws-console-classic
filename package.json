@@ -1,4 +1,18 @@
 {
+  "name": "aws-console-classic",
+  "version": "1.4.0",
+  "private": true,
+  "description": "Userscript that brings back the classic AWS Console look (pre one-theme colors and Amazon Ember font).",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mertemr/aws-console-classic.git"
+  },
+  "scripts": {
+    "build": "node build-classic-userscript.mjs --write",
+    "check": "node build-classic-userscript.mjs --check"
+  },
   "dependencies": {
     "@cloudscape-design/design-tokens": "^3.0.119"
   }
