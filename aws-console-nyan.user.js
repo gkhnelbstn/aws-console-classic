@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         AWS Console: nyan theme
 // @namespace    https://github.com/mertemr/aws-console-classic
-// @version      1.2.0
+// @version      1.3.0
 // @description  Rainbow space-cat theme for the AWS Console: starfield background, rainbow header and buttons, a cat flying across the bottom.
 // @license      MIT
 // @match        https://console.aws.amazon.com/*
 // @match        https://*.console.aws.amazon.com/*
 // @run-at       document-start
-// @grant        none
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
 // ==/UserScript==
 
 // Works alone or on top of aws-console-classic.user.js. Targets stable element/ARIA hooks,
@@ -225,14 +227,107 @@
       next += STEP; step++;
     }
   };
-  const toggleMusic = (btn) => {
-    if (timer) { clearInterval(timer); timer = null; btn.textContent = "♪"; return; }
+  // Your own track: right-click the button to pick an audio file. It is kept in Tampermonkey's
+  // storage (shared by every console region), never in this repository and never uploaded.
+  // Decoded with Web Audio, so the console's CSP media-src has no blob: URL to block.
+  const TRACK_KEY = "nyan-track";
+  const NAME_KEY = "nyan-track-name";
+  const MAX_TRACK_BYTES = 20 * 1024 * 1024;
+  const hasStore = typeof GM_getValue === "function";
+  let playing = false, track = null, trackName = "", source = null;
+
+  const audio = () => {
     ctx = ctx || new AudioContext();
     ctx.resume();
-    next = ctx.currentTime + 0.05; step = 0;
-    timer = setInterval(play, 50);
-    btn.textContent = "⏸";
+    return ctx;
   };
+  const toBase64 = (buf) => {
+    const bytes = new Uint8Array(buf);
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  const fromBase64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
+
+  async function loadTrack() {
+    if (track || !hasStore) return track;
+    const b64 = GM_getValue(TRACK_KEY, "");
+    if (!b64) return null;
+    try {
+      track = await audio().decodeAudioData(fromBase64(b64));
+      trackName = GM_getValue(NAME_KEY, "");
+    } catch (e) {
+      console.warn("[aws-console-nyan] stored track could not be decoded", e);
+    }
+    return track;
+  }
+
+  const label = (btn) => {
+    btn.textContent = playing ? "⏸" : "♪";
+    btn.title = `Music on/off${trackName ? ` (${trackName})` : ""}\n` +
+      "Right-click: play your own audio file\nAlt+click: back to the built-in tune";
+  };
+
+  function stopMusic() {
+    clearInterval(timer); timer = null;
+    if (source) { source.stop(); source = null; }
+  }
+
+  async function startMusic() {
+    const ac = audio();
+    const buf = await loadTrack();
+    if (!playing) return; // switched off while the track was decoding
+    stopMusic();
+    if (buf) {
+      source = ac.createBufferSource();
+      source.buffer = buf; source.loop = true;
+      source.connect(ac.destination);
+      source.start();
+    } else {
+      next = ac.currentTime + 0.05; step = 0;
+      timer = setInterval(play, 50);
+    }
+  }
+
+  function toggleMusic(btn) {
+    playing = !playing;
+    if (playing) startMusic().then(() => label(btn)); else stopMusic(); // the stored name loads with the track
+    label(btn);
+  }
+
+  async function useTrack(btn, file) {
+    if (file.size > MAX_TRACK_BYTES) {
+      console.warn("[aws-console-nyan] audio file is over 20 MB, not stored");
+      return;
+    }
+    const data = await file.arrayBuffer();
+    const b64 = toBase64(data); // decodeAudioData detaches the buffer, so encode first
+    try {
+      track = await audio().decodeAudioData(data);
+    } catch (e) {
+      console.warn("[aws-console-nyan] not a playable audio file", e);
+      return;
+    }
+    trackName = file.name;
+    if (hasStore) { GM_setValue(TRACK_KEY, b64); GM_setValue(NAME_KEY, trackName); }
+    if (playing) startMusic();
+    label(btn);
+  }
+
+  function forgetTrack(btn) {
+    track = null; trackName = "";
+    if (hasStore) { GM_deleteValue(TRACK_KEY); GM_deleteValue(NAME_KEY); }
+    if (playing) startMusic();
+    label(btn);
+  }
+
+  function pickTrack(btn) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "audio/*";
+    input.addEventListener("change", () => { if (input.files[0]) useTrack(btn, input.files[0]); });
+    input.click();
+  }
 
   function addCat() {
     const cat = document.createElement("div");
@@ -246,9 +341,9 @@
     if (!btn) {
       btn = document.createElement("button");
       btn.id = "nyan-music";
-      btn.title = "Nyan music on/off";
-      btn.textContent = "♪";
-      btn.addEventListener("click", () => toggleMusic(btn));
+      label(btn);
+      btn.addEventListener("click", (e) => (e.altKey ? forgetTrack(btn) : toggleMusic(btn)));
+      btn.addEventListener("contextmenu", (e) => { e.preventDefault(); pickTrack(btn); });
     }
 
     document.body.append(cat, btn);

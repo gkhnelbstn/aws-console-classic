@@ -57,6 +57,8 @@ A [scheduled GitHub Action](.github/workflows/sync-tokens.yml) checks the upstre
 
 A separate, just-for-fun userscript: starfield background, a rainbow stripe under the top bar, rainbow primary buttons, and a pixel cat with a rainbow trail flying along the bottom. The ♪ button in the bottom-right corner toggles an 8-bit music loop. The cat sprite and the music are original, made for this script, with no image or audio files.
 
+Want a different soundtrack? Right-click the ♪ button and pick any audio file you have. It is kept in Tampermonkey's storage in your browser, plays in every console region and is never uploaded. Alt+click the button to go back to the built-in tune.
+
 Click **[Install the nyan theme](https://raw.githubusercontent.com/mertemr/aws-console-classic/main/aws-console-nyan.user.js)**. It works alone or together with the classic script. It switches the console to dark mode so text stays readable over the stars. Animations turn off when your system has "reduce motion" on.
 
 </details>
