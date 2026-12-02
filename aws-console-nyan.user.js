@@ -87,12 +87,6 @@
     }
     @keyframes nyan-slide { to { background-position: 200% 0; } }
 
-    /* Panels float like pastry over space. */
-    [class*="container"][class*="root"], [class*="awsui_root"][class*="container"] {
-      border-radius: 12px !important;
-      box-shadow: 0 0 0 3px #ff99cc, 0 6px 18px rgba(0,0,0,.4) !important;
-    }
-
     a:hover { color: #ff66cc !important; }
 
     #nyan-cat {
