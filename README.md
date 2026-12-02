@@ -17,7 +17,7 @@ A small userscript that brings back the classic AWS Management Console look: the
 
 | New "one theme" console | With AWS Console Classic |
 | --- | --- |
-| ![AWS Console with the new one-theme design](docs/before.jpg) | ![AWS Console restored to the classic look](docs/after.jpg) |
+| ![AWS Console with the new one-theme design](docs/before.png) | ![AWS Console restored to the classic look](docs/after.png) |
 
 ## Why
 
@@ -46,11 +46,20 @@ Installed copies update automatically: the script declares `@updateURL`, and Tam
 
 A [scheduled GitHub Action](.github/workflows/sync-tokens.yml) checks the upstream Cloudscape design tokens every week. When they change, it rebuilds the script, bumps the version and publishes a release, with no manual step in between.
 
-## Nyan theme (optional)
+## Just for fun
 
-A separate, just-for-fun userscript: starfield background, rainbow header and primary buttons, and a pixel cat with a rainbow trail flying along the bottom. The ♪ button in the bottom-right corner toggles an 8-bit music loop. The cat sprite and the music are original, made for this script, with no image or audio files.
+<details>
+<summary><b>Nyan theme</b>: a starfield, rainbows and a flying pixel cat</summary>
+
+<br>
+
+![AWS Console with the nyan theme](docs/nyan.png)
+
+A separate, just-for-fun userscript: starfield background, a rainbow stripe under the top bar, rainbow primary buttons, and a pixel cat with a rainbow trail flying along the bottom. The ♪ button in the bottom-right corner toggles an 8-bit music loop. The cat sprite and the music are original, made for this script, with no image or audio files.
 
 Click **[Install the nyan theme](https://raw.githubusercontent.com/mertemr/aws-console-classic/main/aws-console-nyan.user.js)**. It works alone or together with the classic script. It switches the console to dark mode so text stays readable over the stars. Animations turn off when your system has "reduce motion" on.
+
+</details>
 
 ## How it works
 
