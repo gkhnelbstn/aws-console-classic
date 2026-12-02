@@ -50,7 +50,7 @@ A [scheduled GitHub Action](.github/workflows/sync-tokens.yml) checks the upstre
 
 A separate, just-for-fun userscript: starfield background, rainbow header and primary buttons, and a pixel cat with a rainbow trail flying along the bottom. The ♪ button in the bottom-right corner toggles an 8-bit music loop. The cat sprite and the music are original, made for this script, with no image or audio files.
 
-Click **[Install the nyan theme](https://raw.githubusercontent.com/mertemr/aws-console-classic/main/aws-console-nyan.user.js)**. It works alone or together with the classic script. Animations turn off when your system has "reduce motion" on.
+Click **[Install the nyan theme](https://raw.githubusercontent.com/mertemr/aws-console-classic/main/aws-console-nyan.user.js)**. It works alone or together with the classic script. It switches the console to dark mode so text stays readable over the stars. Animations turn off when your system has "reduce motion" on.
 
 ## How it works
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AWS Console: nyan theme
 // @namespace    https://github.com/mertemr/aws-console-classic
-// @version      1.1.0
+// @version      1.2.0
 // @description  Rainbow space-cat theme for the AWS Console: starfield background, rainbow header and buttons, a cat flying across the bottom.
 // @license      MIT
 // @match        https://console.aws.amazon.com/*
@@ -11,32 +11,49 @@
 // ==/UserScript==
 
 // Works alone or on top of aws-console-classic.user.js. Targets stable element/ARIA hooks,
-// not hashed Cloudscape variables, so it survives console rebuilds.
+// not hashed Cloudscape class names, so it survives console rebuilds.
+//
+// The stars sit on the top document. Two things paint over them once the console loads:
+// the Cloudscape layout background (--color-background-layout-main-<hash>) and service
+// iframes (e.g. EC2), which Tampermonkey does not inject into. So the layout token is found
+// at runtime and made transparent, and every same-origin iframe is themed from the top frame.
+// Dark mode is forced: with a see-through layout, light-mode text would sit on dark space.
 
 (() => {
   "use strict";
 
   const RAINBOW = "linear-gradient(90deg,#ff0000,#ff9900,#ffff00,#33ff00,#0099ff,#6633ff)";
+  const STARS = [
+    "radial-gradient(2px 2px at 20px 30px, #fff, transparent)",
+    "radial-gradient(2px 2px at 140px 80px, #fff, transparent)",
+    "radial-gradient(1px 1px at 90px 160px, #fff, transparent)",
+    "radial-gradient(2px 2px at 220px 120px, #ffe, transparent)",
+    "radial-gradient(1px 1px at 260px 20px, #fff, transparent)",
+  ].join(",");
+  const DARK = ["awsui-dark-mode", "awsui-polaris-dark-mode"];
+  const LAYOUT_TOKEN = /^--color-background-layout-main-[a-z0-9]+$/;
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isTop = window.top === window;
 
-  const css = `
-    html, body {
-      background-color: #0f3a6b !important;
-      background-image:
-        radial-gradient(2px 2px at 20px 30px, #fff, transparent),
-        radial-gradient(2px 2px at 140px 80px, #fff, transparent),
-        radial-gradient(1px 1px at 90px 160px, #fff, transparent),
-        radial-gradient(2px 2px at 220px 120px, #ffe, transparent),
-        radial-gradient(1px 1px at 260px 20px, #fff, transparent) !important;
+  // Top document gets the stars; frames stay transparent so the top's stars show through.
+  // A color-scheme mismatch makes Chrome paint an opaque backdrop behind an iframe, so both
+  // sides declare dark.
+  const themeCss = (top) => `
+    :root { color-scheme: dark !important; }
+    html {
+      background-color: ${top ? "#0f3a6b" : "transparent"} !important;
+      background-image: ${top ? STARS : "none"} !important;
       background-size: 300px 200px !important;
-      animation: nyan-stars 20s linear infinite;
     }
-    @keyframes nyan-stars { to { background-position: -300px 0; } }
+    body, iframe { background: transparent !important; }
 
-    /* Header and top nav get the rainbow. */
+    /* Header and top nav get the rainbow; menus that open from it keep their own colors. */
     #awsc-navigation-container, header[class*="top-navigation"], #h > div {
       background: ${RAINBOW} !important;
     }
-    #awsc-navigation-container *, header[class*="top-navigation"] * {
+    :is(#awsc-navigation-container, header[class*="top-navigation"])
+      *:not([role="menu"], [role="dialog"], [role="listbox"],
+            :is([role="menu"], [role="dialog"], [role="listbox"]) *) {
       color: #1b1b3a !important;
       text-shadow: 0 1px 0 rgba(255,255,255,.5);
     }
@@ -60,33 +77,74 @@
     a:hover { color: #ff66cc !important; }
 
     #nyan-cat {
-      position: fixed; bottom: 8px; left: -260px; z-index: 2147483647;
+      position: fixed; bottom: 8px; left: -280px; z-index: 2147483647;
       pointer-events: none; display: flex; align-items: center;
-      animation: nyan-fly 12s linear infinite;
     }
     #nyan-cat .trail { width: 200px; height: 24px; background: linear-gradient(#f00 0 16%,#f90 0 33%,#ff0 0 50%,#3f0 0 66%,#09f 0 83%,#63f 0); opacity: .9; }
-    #nyan-cat svg { width: 68px; height: 42px; shape-rendering: crispEdges; animation: nyan-bob .4s steps(2) infinite; }
-    @keyframes nyan-bob { 50% { transform: translateY(-2px); } }
+    #nyan-cat svg { width: 68px; height: 42px; shape-rendering: crispEdges; }
     #nyan-music {
       position: fixed; right: 12px; bottom: 60px; z-index: 2147483647;
       width: 36px; height: 36px; border-radius: 50%; border: 2px solid #ff99cc;
       background: #0f3a6b; color: #fff; font-size: 16px; cursor: pointer;
     }
-    @keyframes nyan-fly { to { left: 100vw; } }
 
     @media (prefers-reduced-motion: reduce) {
-      html, body, button, a, #nyan-cat { animation: none !important; }
+      button, a { animation: none !important; }
       #nyan-cat { display: none; }
     }
   `;
 
-  const style = document.createElement("style");
-  style.id = "nyan-theme";
-  style.textContent = css;
-  (document.head || document.documentElement).appendChild(style);
+  // Idempotent: the top frame and a frame's own copy of this script may both theme a document.
+  function theme(doc, top) {
+    const root = doc.documentElement;
+    if (!root) return;
 
-  // ponytail: cat only in the top frame, iframes just get the colors.
-  if (window.top !== window) return;
+    let style = doc.getElementById("nyan-theme");
+    if (!style) {
+      style = doc.createElement("style");
+      style.id = "nyan-theme";
+      style.textContent = themeCss(top);
+      (doc.head || root).appendChild(style);
+    }
+
+    const body = doc.body;
+    if (!body) return;
+    for (const c of DARK) if (!body.classList.contains(c)) body.classList.add(c);
+
+    // The layout background token has a per-build hash; the computed style lists custom
+    // properties, so read the real names from there and clear them on every element.
+    const names = [];
+    for (const n of doc.defaultView.getComputedStyle(body)) if (LAYOUT_TOKEN.test(n)) names.push(n);
+    const css = names.length ? `*, *::before, *::after { ${names.map((n) => `${n}: transparent !important`).join(";")} }` : "";
+    let layout = doc.getElementById("nyan-layout");
+    if (!layout) {
+      layout = doc.createElement("style");
+      layout.id = "nyan-layout";
+      (doc.head || root).appendChild(layout);
+    }
+    if (layout.textContent !== css) layout.textContent = css;
+  }
+
+  // Same-origin frames, nested ones included. Cross-origin frames throw and are skipped;
+  // those run their own copy of this script when they match @match.
+  function frameDocs(doc, out = []) {
+    for (const f of doc.querySelectorAll("iframe")) {
+      let d = null;
+      try { d = f.contentDocument; } catch (_) {}
+      if (d && d.documentElement) { out.push(d); frameDocs(d, out); }
+    }
+    return out;
+  }
+
+  function tick() {
+    try {
+      theme(document, isTop);
+      if (isTop) for (const d of frameDocs(document)) theme(d, false);
+      if (isTop && document.body && !document.getElementById("nyan-cat")) addCat();
+    } catch (e) {
+      console.warn("[aws-console-nyan]", e);
+    }
+  }
 
   // Original pixel sprite (34x21), drawn for this script. One char per pixel, "." = empty.
   const SPRITE = [
@@ -144,7 +202,7 @@
     o.connect(g).connect(ctx.destination);
     o.start(t); o.stop(t + len);
   };
-  const tick = () => {
+  const play = () => {
     while (next < ctx.currentTime + 0.2) {
       note("square", LEAD[step % LEAD.length], next, STEP * 0.9, 0.06);
       if (step % 4 === 0) note("triangle", BASS[(step / 4) % BASS.length], next, STEP * 3.8, 0.15);
@@ -156,26 +214,51 @@
     ctx = ctx || new AudioContext();
     ctx.resume();
     next = ctx.currentTime + 0.05; step = 0;
-    timer = setInterval(tick, 50);
+    timer = setInterval(play, 50);
     btn.textContent = "⏸";
   };
 
-  const addCat = () => {
-    if (document.getElementById("nyan-cat")) return;
+  function addCat() {
     const cat = document.createElement("div");
     cat.id = "nyan-cat";
     const trail = document.createElement("div");
     trail.className = "trail";
-    cat.append(trail, makeSprite());
+    const sprite = makeSprite();
+    cat.append(trail, sprite);
 
-    const btn = document.createElement("button");
-    btn.id = "nyan-music";
-    btn.title = "Nyan music on/off";
-    btn.textContent = "♪";
-    btn.addEventListener("click", () => toggleMusic(btn));
+    let btn = document.getElementById("nyan-music");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "nyan-music";
+      btn.title = "Nyan music on/off";
+      btn.textContent = "♪";
+      btn.addEventListener("click", () => toggleMusic(btn));
+    }
 
     document.body.append(cat, btn);
-  };
-  if (document.body) addCat();
-  else document.addEventListener("DOMContentLoaded", addCat);
+    if (reduceMotion) return;
+    // Web Animations, not CSS animation, so no page rule can switch them off.
+    cat.animate(
+      [{ transform: "translateX(0)" }, { transform: "translateX(calc(100vw + 280px))" }],
+      { duration: 12000, iterations: Infinity },
+    );
+    sprite.animate(
+      [{ transform: "translateY(0)" }, { transform: "translateY(-2px)" }],
+      { duration: 400, iterations: Infinity, easing: "steps(2, jump-none)" },
+    );
+  }
+
+  if (isTop && !reduceMotion) {
+    document.documentElement.animate(
+      [{ backgroundPosition: "0 0" }, { backgroundPosition: "-300px 0" }],
+      { duration: 20000, iterations: Infinity },
+    );
+  }
+
+  // Console navigation swaps frames and stylesheets without a reliable event, so poll;
+  // each pass is a few lookups and one computed-style read per document.
+  tick();
+  document.addEventListener("DOMContentLoaded", tick);
+  window.addEventListener("load", tick);
+  setInterval(() => { if (document.visibilityState === "visible") tick(); }, 1000);
 })();
