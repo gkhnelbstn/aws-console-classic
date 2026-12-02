@@ -23,6 +23,7 @@
   "use strict";
 
   const RAINBOW = "linear-gradient(90deg,#ff0000,#ff9900,#ffff00,#33ff00,#0099ff,#6633ff)";
+  const NAV_BG = "#0a1630";
   const STARS = [
     "radial-gradient(2px 2px at 20px 30px, #fff, transparent)",
     "radial-gradient(2px 2px at 140px 80px, #fff, transparent)",
@@ -47,15 +48,15 @@
     }
     body, iframe { background: transparent !important; }
 
-    /* Header and top nav get the rainbow; menus that open from it keep their own colors. */
-    #awsc-navigation-container, header[class*="top-navigation"], #h > div {
-      background: ${RAINBOW} !important;
+    /* Top nav: deep space with a rainbow stripe along the bottom edge. The stripe is a
+       background layer, not a border, so the nav keeps the height the layout measured. */
+    #awsc-navigation-container {
+      background: ${RAINBOW} left bottom / 100% 3px no-repeat, ${NAV_BG} !important;
     }
-    :is(#awsc-navigation-container, header[class*="top-navigation"])
-      *:not([role="menu"], [role="dialog"], [role="listbox"],
-            :is([role="menu"], [role="dialog"], [role="listbox"]) *) {
-      color: #1b1b3a !important;
-      text-shadow: 0 1px 0 rgba(255,255,255,.5);
+    /* The service toolbar under the nav: see-through, blurring what scrolls beneath it. */
+    section[class*="awsui_universal-toolbar"] {
+      background: rgba(10, 22, 48, .55) !important;
+      backdrop-filter: blur(6px);
     }
 
     /* Primary buttons. */
