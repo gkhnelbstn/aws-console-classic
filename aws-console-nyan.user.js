@@ -24,6 +24,7 @@
 
   const RAINBOW = "linear-gradient(90deg,#ff0000,#ff9900,#ffff00,#33ff00,#0099ff,#6633ff)";
   const NAV_BG = "#0a1630";
+  const PANEL = "#0b1a36";
   const STARS = [
     "radial-gradient(2px 2px at 20px 30px, #fff, transparent)",
     "radial-gradient(2px 2px at 140px 80px, #fff, transparent)",
@@ -32,7 +33,13 @@
     "radial-gradient(1px 1px at 260px 20px, #fff, transparent)",
   ].join(",");
   const DARK = ["awsui-dark-mode", "awsui-polaris-dark-mode"];
-  const LAYOUT_TOKEN = /^--color-background-layout-main-[a-z0-9]+$/;
+  // Cloudscape token (name without hash) -> value. The layout clears so the stars show; cards
+  // and side panels turn navy so they sit in the space palette instead of near-black.
+  const TOKEN_VALUES = [
+    [/^--color-background-layout-main-[a-z0-9]{6}$/, "transparent"],
+    [/^--color-background-(container-content|container-header|layout-panel(-content)?)-[a-z0-9]{6}$/, PANEL],
+    [/^--color-background-input-default-[a-z0-9]{6}$/, "#06112a"],
+  ];
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const isTop = window.top === window;
 
@@ -59,8 +66,19 @@
       backdrop-filter: blur(6px);
     }
 
-    /* Primary buttons. */
-    button[class*="variant-primary"], a[class*="variant-primary"] {
+    /* Full-page tables have no card of their own and would sit straight on the stars;
+       give the rows and the sticky header a panel. */
+    [class*="awsui_header-variant-full-page_"] {
+      background: ${PANEL} !important;
+      border-radius: 12px 12px 0 0;
+    }
+    [class*="awsui_wrapper_"][class*="awsui_variant-full-page_"] {
+      background: ${PANEL} !important;
+      border-radius: 0 0 12px 12px;
+    }
+
+    /* Primary buttons. Cloudscape links carry variant-primary too, so match buttons only. */
+    :is(button, a)[class*="awsui_button_"][class*="variant-primary"] {
       background: ${RAINBOW} !important;
       background-size: 200% 100% !important;
       border-color: #ff99cc !important;
@@ -112,11 +130,14 @@
     if (!body) return;
     for (const c of DARK) if (!body.classList.contains(c)) body.classList.add(c);
 
-    // The layout background token has a per-build hash; the computed style lists custom
-    // properties, so read the real names from there and clear them on every element.
-    const names = [];
-    for (const n of doc.defaultView.getComputedStyle(body)) if (LAYOUT_TOKEN.test(n)) names.push(n);
-    const css = names.length ? `*, *::before, *::after { ${names.map((n) => `${n}: transparent !important`).join(";")} }` : "";
+    // Token names carry a per-build hash; the computed style lists custom properties, so
+    // read the real names from there and set them on every element.
+    const decls = [];
+    for (const n of doc.defaultView.getComputedStyle(body)) {
+      const hit = TOKEN_VALUES.find(([re]) => re.test(n));
+      if (hit) decls.push(`${n}: ${hit[1]} !important`);
+    }
+    const css = decls.length ? `*, *::before, *::after { ${decls.join(";")} }` : "";
     let layout = doc.getElementById("nyan-layout");
     if (!layout) {
       layout = doc.createElement("style");
